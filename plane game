@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plane vs. Word Monsters | 三上 Join In</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#11172e; --accent:#6ee7ff; --good:#00dfa2; --bad:#ff5577; --text:#dfe7ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"PingFang SC","Noto Sans CJK SC","Microsoft Yahei",sans-serif}
+  .wrap{display:grid;grid-template-columns:340px 1fr;gap:12px;height:100%;padding:12px}
+  .left{background:var(--panel);border:1px solid #1e274a;border-radius:12px;padding:14px;display:flex;flex-direction:column}
+  h1{font-size:20px;margin:0 0 12px;line-height:1.2}
+  .badge{display:inline-block;padding:4px 8px;border:1px solid #2b3866;border-radius:999px;color:#9cc4ff;background:#0b1433;margin-bottom:8px}
+  .section{padding:10px 12px;border:1px solid #1e274a;border-radius:10px;background:#0c1330;margin-top:10px}
+  .section h3{margin:0 0 8px;font-size:14px;color:#a8b7f7}
+  select,button{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #2b3866;background:#0d1a3d;color:#dfe7ff;outline:none}
+  select:focus,button:focus{box-shadow:0 0 0 2px #2351ff55}
+  button{cursor:pointer;font-weight:700}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .note{font-size:12px;color:#8ca3ff;opacity:.9;margin-top:8px}
+  .right{position:relative;background:linear-gradient(180deg,#0b1020 0%,#101a3f 100%);border:1px solid #1e274a;border-radius:12px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .big{font-size:40px;font-weight:800;text-shadow:0 6px 20px #0008}
+  .hud{position:absolute;left:10px;top:10px;font-size:14px;background:#0b1433aa;border:1px solid #2b3866;border-radius:10px;padding:8px 10px}
+  .underword{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;background:#0b1433cc;padding:6px 10px;border-radius:999px;border:1px solid #2b3866;color:#fff;font-size:16px}
+  .pill{display:inline-block;margin-right:6px;padding:2px 6px;border-radius:6px;background:#102257;border:1px solid #2b3866}
+  .flash{animation:flash .18s ease-in-out 0s 2}
+  @keyframes flash{50%{filter:brightness(2)}}
+  .footer{font-size:12px;color:#9fb7ff88;margin-top:auto;text-align:center}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <aside class="left">
+      <span class="badge">三上 · Join in</span>
+      <h1>飞机打小怪兽 · 词汇闯关</h1>
+
+      <div class="section">
+        <h3>选择单元</h3>
+        <select id="unitSelect"></select>
+        <div class="note">从 <b>Welcome unit</b> 到 <b>Unit 6</b> 以及 <b>Plays</b>，将调用对应单元的词库开始游戏。</div>
+      </div>
+
+      <div class="section">
+        <h3>选择难度</h3>
+        <div class="row">
+          <button data-diff="easy">Easy</button>
+          <button data-diff="normal">Normal</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button data-diff="hard">Hard</button>
+          <button id="startBtn" style="background:#0b8b3c;border-color:#16c47f">开始 / 重新开始</button>
+        </div>
+        <div class="note">难度越高，小怪兽下降越快。双击 <b>小飞机</b> 发射子弹。</div>
+      </div>
+
+      <div class="section">
+        <h3>规则提示</h3>
+        <div class="note">
+          1) 看底部中文释义，把飞机移到对应英文词的小怪兽正下方。<br>
+          2) 在 <b>飞机</b> 上双击发射，击中正确者后，所有怪兽 <span class="pill">Boom!</span> 进入下一词。<br>
+          3) 任意怪兽落地即 <b>Game Over</b>。
+        </div>
+      </div>
+
+      <div class="footer">© 小植 · 教学小游戏 · 单文件版本</div>
+    </aside>
+
+    <main class="right">
+      <div class="hud" id="hud">单词 0 / 0 · 得分 0</div>
+      <canvas id="game"></canvas>
+      <div class="underword" id="underWord">—</div>
+      <div class="overlay" id="overlay"><div class="big">选择单元与难度后点击【开始】</div></div>
+    </main>
+  </div>
+
+<script>
+// ===================== 词库（来自你给的图片） =====================
+// 为了游戏性，每单元选取了 25~40 对常用词。你可在下方继续增删。
+const BANK = {
+  "Welcome unit": {
+    zh2en: {
+      "让；（用于表示提议或帮忙）": "let",
+      "开始": "begin",
+      "加入": "join",
+      "在……中": "in",
+      "英语": "English",
+      "是（am/is/are）": "be",
+      "容易的": "easy",
+      "来": "come",
+      "来吧": "come on",
+      "和": "and",
+      "你；你们": "you",
+      "准备好的": "ready",
+      "小孩，儿童": "kid",
+      "是（口语）": "yeah",
+      "行，可以": "OK",
+      "听": "listen",
+      "唱": "sing",
+      "说话": "speak",
+      "表演": "act",
+      "画，绘画": "draw",
+      "看": "look",
+      "猜；猜测": "guess",
+      "写": "write",
+      "思考": "think",
+      "阅读": "read",
+      "给……涂颜色": "colour",
+      "玩": "play",
+      "你好": "hello",
+      "什么": "what",
+      "你的": "your",
+      "名字": "name",
+      "我": "I"
+    }
+  },
+  "Unit 2": {
+    zh2en: {
+      "我们": "we",
+      "每一个": "all",
+      "喜爱": "love",
+      "一个": "a",
+      "聪明的": "clever",
+      "鸟": "bird",
+      "他（宾格）": "him",
+      "令人愉快的": "good",
+      "早晨": "morning",
+      "早上好": "good morning",
+      "再见": "goodbye",
+      "夜晚": "night",
+      "这，这个": "this",
+      "令人愉快的；好的": "nice",
+      "（用于描述某行为或状态）到": "to",
+      "认识，结识": "meet",
+      "快乐的，高兴的": "happy",
+      "生日": "birthday",
+      "下午": "afternoon",
+      "女士": "Ms",
+      "如何，怎样": "how",
+      "今天": "today",
+      "也": "too",
+      "很好": "fine",
+      "儿童（复数）": "children",
+      "剪": "cut",
+      "我的": "my",
+      "你好（口语）": "hi",
+      "色彩丰富的": "colourful",
+      "世界": "world",
+      "红色": "red",
+      "粉色": "pink",
+      "黄色": "yellow",
+      "橙色": "orange",
+      "绿色": "green",
+      "棕色": "brown",
+      "黑色": "black",
+      "蓝色": "blue",
+      "白色": "white",
+      "紫色": "purple",
+      "这（个）特指": "the"
+    }
+  },
+  "Unit 3": { zh2en: {
+      "彩虹": "rainbow",
+      "它": "it",
+      "哦": "oh",
+      "开始": "start",
+      "项链": "necklace",
+      "给，为了": "for",
+      "妈妈": "mum",
+      "旧的": "old",
+      "能，可以": "can",
+      "给……涂料": "paint",
+      "只有，仅": "only",
+      "我（宾格）": "me",
+      "感谢": "thank",
+      "亲爱的": "dear",
+      "朝，向": "at",
+      "蝴蝶": "butterfly",
+      "美丽的，可爱的": "lovely",
+      "小的": "little",
+      "再见（口语）": "bye-bye",
+      "最喜欢的": "favourite",
+      "不，不是": "no",
+      "是，对": "yes",
+      "那，那个": "that",
+      "正确的，对的": "right",
+      "数字": "number",
+      "有趣的": "fun",
+      "老虎": "tiger",
+      "跳，跃": "jump",
+      "做": "do",
+      "十": "ten",
+      "九": "nine",
+      "八": "eight",
+      "七": "seven",
+      "六": "six",
+      "五": "five",
+      "四": "four",
+      "三": "three",
+      "二": "two",
+      "一": "one",
+      "鸭子": "duck",
+      "节目": "show",
+      "大约": "about",
+      "即将做某事": "be about to do sth",
+      "爸爸": "dad",
+      "请": "please"
+  }},
+  "Unit 4 & 5": { zh2en: {
+      "赶紧，匆忙": "hurry",
+      "向上": "up",
+      "快点": "hurry up",
+      "有问题的，错的": "wrong",
+      "看见，看到": "see",
+      "许多": "many",
+      "多少": "how many",
+      "移动，去": "get",
+      "向外": "out",
+      "出去": "get out",
+      "进行": "have",
+      "看一下": "have a look",
+      "帮助": "help",
+      "极好的": "great",
+      "迟到的": "late",
+      "安全的": "safe",
+      "打电话": "call",
+      "钢笔": "pen",
+      "橡皮": "eraser",
+      "书包": "schoolbag",
+      "尺子，直尺": "ruler",
+      "书籍": "book",
+      "到家，回家": "home",
+      "在哪里": "where",
+      "图片": "picture",
+      "在……上面": "on",
+      "墙": "wall",
+      "纸": "paper",
+      "打开": "open",
+      "拿": "take",
+      "拿出": "take out",
+      "绳索": "rope",
+      "跳绳": "skipping rope",
+      "学校": "school",
+      "东西，物": "thing",
+      "铅笔": "pencil",
+      "盒子": "case",
+      "铅笔盒": "pencil case",
+      "教室": "classroom",
+      "黑板": "blackboard",
+      "门": "door",
+      "窗户": "window",
+      "书桌": "desk",
+      "椅子": "chair",
+      "地面": "floor"
+  }},
+  "Unit 6": { zh2en: {
+      "球": "ball",
+      "在……后面": "behind",
+      "前面": "front",
+      "（位置关系的）……的": "of",
+      "在……前面": "in front of",
+      "在……旁边": "beside",
+      "在……下面": "under",
+      "现在": "now",
+      "班，班级": "class",
+      "哇，呀": "wow",
+      "紧接下来；随后": "next",
+      "饲养": "keep",
+      "和……一起": "with",
+      "结束": "over",
+      "（使）清洁": "clean",
+      "打扫，清扫": "sweep",
+      "放，放置": "put",
+      "明天": "tomorrow",
+      "他们的": "their",
+      "他们；她们；它们": "they",
+      "姐姐；妹妹": "sister",
+      "爷爷；外公": "grandpa",
+      "奶奶；外婆": "grandma",
+      "一些": "some",
+      "茶": "tea",
+      "叔叔；伯伯": "uncle",
+      "阿姨；伯母": "aunt",
+      "长时间的": "long",
+      "时间": "time",
+      "体育运动": "sport",
+      "一天": "day",
+      "运动日": "sports day",
+      "狗": "dog",
+      "获得，赢": "win",
+      "最好的": "best",
+      "工作，任务": "job",
+      "干得好，真不错": "good job",
+      "没有问题的": "all right",
+      "令人满意地，好的": "well",
+      "干得好，真棒": "well done",
+      "他": "he",
+      "她": "she",
+      "家，家庭": "family",
+      "哥哥；弟弟": "brother",
+      "祖父；外祖父": "grandfather",
+      "母亲": "mother",
+      "祖母；外祖母": "grandmother",
+      "父亲": "father",
+      "谁": "who",
+      "堂/表兄弟姐妹": "cousin",
+      "她的": "her"
+  }},
+  "Plays": { zh2en: {
+      "神奇的": "magic",
+      "画笔": "paintbrush",
+      "喜欢": "like",
+      "人": "man",
+      "男孩": "boy",
+      "在这里": "here",
+      "给你": "here you are",
+      "飞翔": "fly",
+      "奔跑": "run",
+      "女孩": "girl",
+      "饥饿的": "hungry",
+      "面条": "noodle",
+      "冷的，寒冷的": "cold",
+      "大衣，外套": "coat",
+      "皇帝": "emperor",
+      "得知": "hear",
+      "想要": "want",
+      "钱": "money",
+      "树木": "tree",
+      "岛屿": "island",
+      "海洋": "sea",
+      "大船": "ship",
+      "风": "wind",
+      "更多的": "more",
+      "跌落": "fall",
+      "到……里面": "into",
+      "在……后": "after",
+      "用，使用": "use",
+      "他的": "his",
+      "递给": "give",
+      "梨": "pear",
+      "岁；年": "year"
+  }}
+};
+
+// 将 zh->en 转换为题目数组
+function buildUnitWords(unitName){
+  const map = BANK[unitName]?.zh2en || {}; const arr=[];
+  for(const [zh,en] of Object.entries(map)) arr.push({zh,en});
+  return arr.sort(()=>Math.random()-0.5);
+}
+
+// ================ 游戏核心 ================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const underWord = document.getElementById('underWord');
+const hud = document.getElementById('hud');
+
+let W=0,H=0; function resize(){
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = Math.floor(rect.width*devicePixelRatio);
+  canvas.height= Math.floor(rect.height*devicePixelRatio);
+  canvas.style.width = rect.width+"px"; canvas.style.height = rect.height+"px";
+  W=canvas.width; H=canvas.height;
+}
+new ResizeObserver(resize).observe(canvas.parentElement);
+
+// 飞机
+const plane = {x:0,y:0,w:90,h:40,color:'#8fe3ff'};
+// 子弹
+let bullet=null;
+// 怪兽们
+let monsters=[]; // {x,y,v,word,w,h,isHit}
+
+// 题目
+let words=[]; let idx=0; let target=null; let running=false; let score=0; let fallSpeed=2; let spawnGap=1800; let lastSpawn=0; let diff='easy';
+
+// 难度设置
+const DIFF = { easy:{speed:1.8, gap:1800}, normal:{speed:2.7, gap:1400}, hard:{speed:3.7, gap:1000} };
+
+// 构建左侧 UI
+const unitSelect = document.getElementById('unitSelect');
+Object.keys(BANK).forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=k; unitSelect.appendChild(o); });
+let chosenUnit = unitSelect.value || 'Welcome unit';
+unitSelect.value = chosenUnit;
+unitSelect.addEventListener('change',()=>{chosenUnit=unitSelect.value;});
+
+document.querySelectorAll('button[data-diff]').forEach(btn=>{
+  btn.addEventListener('click',()=>{ diff=btn.dataset.diff; document.querySelectorAll('button[data-diff]').forEach(b=>b.style.outline=''); btn.style.outline='2px solid var(--accent)'; });
+});
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+
+function startGame(){
+  words = buildUnitWords(chosenUnit);
+  idx = 0; score = 0; monsters=[]; bullet=null; running=true; setDiff(diff);
+  nextWord(); overlay.style.display='none';
+}
+function setDiff(d){ fallSpeed = DIFF[d].speed; spawnGap = DIFF[d].gap; }
+
+function nextWord(){
+  if(idx>=words.length){ gameWin(); return; }
+  target = words[idx++];
+  underWord.textContent = target.zh;
+  // 生成一波怪兽（4~6个，包含正确答案 + 干扰项）
+  monsters = [];
+  const n = 4 + Math.floor(Math.random()*3);
+  const used = new Set([target.en]);
+  const choices = [target.en];
+  while(choices.length<n){
+    const r = words[Math.floor(Math.random()*words.length)].en;
+    if(!used.has(r)){ used.add(r); choices.push(r); }
+  }
+  // 打乱并布局
+  choices.sort(()=>Math.random()-0.5);
+  for(let i=0;i<choices.length;i++){
+    const word = choices[i];
+    const col = (i+1)/(choices.length+1);
+    monsters.push({x:W*col, y:80, v: fallSpeed*(0.8+Math.random()*0.6), word, w: Math.max(140, measureWord(word)+40), h:60, isHit:false});
+  }
+  lastSpawn = performance.now();
+}
+
+function measureWord(t){ ctx.font = "28px ui-sans-serif,system-ui"; return ctx.measureText(t).width; }
+
+// 输入：指针移动控制飞机
+let pointerX = 0, pointerY = 0; let hasPointer=false;
+function setPlaneByClient(e){
+  const r = canvas.getBoundingClientRect(); const x = (e.clientX - r.left)*devicePixelRatio; const y = (e.clientY - r.top)*devicePixelRatio;
+  pointerX = x; pointerY = y; hasPointer=true;
+}
+canvas.addEventListener('pointermove', setPlaneByClient);
+canvas.addEventListener('pointerdown', setPlaneByClient);
+// 双击在飞机上触发开火
+canvas.addEventListener('dblclick', (e)=>{
+  if(!running) return;
+  const r = canvas.getBoundingClientRect(); const x = (e.clientX - r.left)*devicePixelRatio; const y = (e.clientY - r.top)*devicePixelRatio;
+  if(x>plane.x-plane.w/2 && x<plane.x+plane.w/2 && y>plane.y-plane.h/2 && y<plane.y+plane.h/2){
+    shoot();
+  }
+});
+
+function shoot(){
+  if(bullet) return; // 屏幕上仅一发
+  bullet = {x:plane.x, y:plane.y-plane.h/2, v:8};
+}
+
+function gameOver(msg='Game Over'){
+  running=false; overlay.style.display='flex'; overlay.querySelector('div').innerHTML = `<div class="big" style="color:var(--bad)">${msg}<br/>得分 ${score} · 点击左侧【开始】重来</div>`;
+}
+function gameWin(){
+  running=false; overlay.style.display='flex'; overlay.querySelector('div').innerHTML = `<div class="big" style="color:var(--good)">通关！🎉<br/>本单元共 ${words.length} 词 · 得分 ${score}</div>`;
+}
+
+// 简单爆炸音效（WebAudio 合成）
+const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+function boom(){
+  const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(220,audioCtx.currentTime);
+  g.gain.setValueAtTime(0.35,audioCtx.currentTime);
+  o.connect(g).connect(audioCtx.destination);
+  o.start();
+  o.frequency.exponentialRampToValueAtTime(55,audioCtx.currentTime+0.2);
+  g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+0.25);
+  o.stop(audioCtx.currentTime+0.26);
+}
+
+// 爆炸粒子
+let particles=[]; function makeExplosion(cx,cy){
+  boom();
+  for(let i=0;i<30;i++){
+    const a = Math.random()*Math.PI*2; const sp = 2+Math.random()*4;
+    particles.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:500,size:2+Math.random()*3});
+  }
+}
+
+function update(dt){
+  // 目标到达底部判负
+  for(const m of monsters){ m.y += m.v*dt/16; if(m.y + m.h/2 > H-30){ gameOver('有小怪兽落地了'); return; } }
+
+  // 子弹
+  if(bullet){ bullet.y -= bullet.v*dt/16; if(bullet.y<0){ bullet=null; }
+    // 碰撞检测（直线/矩形）
+    for(const m of monsters){ if(!m.isHit && bullet){
+      const withinX = bullet.x>m.x-m.w/2 && bullet.x<m.x+m.w/2;
+      const withinY = bullet.y>m.y-m.h/2 && bullet.y<m.y+m.h/2;
+      if(withinX && withinY){
+        // 命中：判断是否正确
+        if(m.word === target.en){
+          // 爆炸全部
+          for(const mm of monsters){ makeExplosion(mm.x, mm.y); mm.isHit=true; }
+          monsters=[]; score++; setTimeout(()=>nextWord(), 380);
+        }else{
+          // 错误提示
+          canvas.classList.add('flash'); setTimeout(()=>canvas.classList.remove('flash'),140);
+        }
+        bullet=null; break;
+      }
+    }}
+  }
+
+  // 粒子
+  particles = particles.filter(p=>p.life>0);
+  for(const p of particles){ p.x+=p.vx; p.y+=p.vy; p.vy+=0.05; p.life-=dt; }
+}
+
+function draw(){
+  // 背景
+  ctx.clearRect(0,0,W,H);
+  // 星点
+  ctx.fillStyle = '#0e1b44'; for(let i=0;i<40;i++){ ctx.fillRect((i*97%W), (i*53%H), 2,2); }
+
+  // 怪兽（胶囊）
+  for(const m of monsters){
+    const x=m.x, y=m.y, w=m.w, h=m.h; const r=h/2;
+    ctx.fillStyle = '#243b7a'; ctx.strokeStyle='#2e5cff'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(x-w/2+r, y-h/2); ctx.lineTo(x+w/2-r, y-h/2); ctx.arc(x+w/2-r,y, r, -Math.PI/2, Math.PI/2); ctx.lineTo(x-w/2+r, y+h/2); ctx.arc(x-w/2+r, y, r, Math.PI/2, -Math.PI/2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e7f1ff'; ctx.font = '28px ui-sans-serif,system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(m.word, x, y+2);
+  }
+
+  // 子弹
+  if(bullet){ ctx.strokeStyle = '#8fe3ff'; ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(bullet.x, bullet.y); ctx.lineTo(bullet.x, bullet.y-24); ctx.stroke(); }
+
+  // 粒子
+  for(const p of particles){ ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill(); }
+
+  // 飞机
+  ctx.save(); ctx.translate(plane.x, plane.y);
+  ctx.fillStyle = plane.color; ctx.strokeStyle = '#0b284e'; ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.moveTo(0,-plane.h/2); ctx.lineTo(plane.w/2, plane.h/2); ctx.lineTo(0, plane.h/6); ctx.lineTo(-plane.w/2, plane.h/2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+let last=0; function loop(t){ if(!last) last=t; const dt = t-last; last=t; resize();
+  // 设置飞机位置
+  plane.x = Math.min(Math.max(pointerX||W/2, plane.w/2+8), W-plane.w/2-8);
+  plane.y = H - 80*devicePixelRatio;
+
+  if(running){ update(dt); }
+  draw();
+  hud.textContent = `单词 ${Math.min(idx, words.length)} / ${words.length} · 得分 ${score} · 难度 ${diff}`;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// 初始指针位置
+pointerX = W/2; pointerY = H-80;
+
+// 为移动端：首次触摸解锁音频
+window.addEventListener('pointerdown', ()=>{ try{ audioCtx.resume(); }catch{} }, {once:true});
+</script>
+</body>
+</html>
